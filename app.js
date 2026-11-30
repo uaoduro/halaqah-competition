@@ -29,7 +29,11 @@ function syncMerge(L,R){R=R||{};var ids={},gid={};
  var pv=(L.settings.pv||[]).slice();((R.settings||{}).pv||[]).forEach(function(q){if(!pv.some(function(z){return z.k===q.k&&z.from===q.from;}))pv.push(q);});
  if(pv.length){pv.sort(function(a,b){return a.from<b.from?-1:a.from>b.from?1:0;});L.settings.pv=pv;}
  return L;}
-function applyS(D,remote){S=D||{};normS();syApplying=!!remote;saveLocal();syApplying=false;var ae=document.activeElement;if(!ae||!/INPUT|TEXTAREA|SELECT/.test(ae.tagName))render();}
+function migrate(){if((+S.settings.mig||0)>=1)return false;var td=today();
+ [['mushaf','📕','عدم إحضار المصحف'],['sijil','📒','عدم التسجيل في السجل'],['norec','🔇','عدم تسميع الدرس']].forEach(function(q){if(!S.rules.some(function(r){return r.id===q[0];}))S.rules.push({id:q[0],name:q[2],icon:q[1],pts:-1,sec:7,mode:'once',auto:false});});
+ if(PV(td).on!==0){var pv=(S.settings.pv||[]).filter(function(z){return !(z.k==='on'&&z.from===td);});pv.push({k:'on',v:0,from:td});pv.sort(function(a,b){return a.from<b.from?-1:a.from>b.from?1:0;});S.settings.pv=pv;}
+ S.settings.mig=1;return true;}
+function applyS(D,remote){S=D||{};normS();var mg=migrate();syApplying=!!remote;saveLocal();syApplying=false;if(mg&&remote)setTimeout(saveLocal,0);var ae=document.activeElement;if(!ae||!/INPUT|TEXTAREA|SELECT/.test(ae.tagName))render();}
 function syncNow(){if(!SY||syBusy)return;if(!navigator.onLine){SY.err='offline';saveSY();updSync();return;}syBusy=true;SY.err=null;updSync();var d0=SY.dirty||0,p;
  if(d0)p=rpc('hc_push',{p_code:SY.code,p_data:S,p_base:SY.rev||null,p_create:!SY.rev}).then(function(r){
   if(r.ok){SY.rev=r.rev;SY.dirty=(SY.dirty===d0)?0:SY.dirty;SY.at=Date.now();if(SY.dirty)syAgain=true;else pushView();return;}
@@ -115,6 +119,12 @@ function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){retur
 function uid(){return Math.random().toString(36).slice(2,9);}
 function pad(n){return String(n).padStart(2,'0');}
 function ymd(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());}
+function isStandalone(){try{return window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;}catch(e){return false;}}
+function homeBanner(){if(ro||isStandalone()||location.protocol==='file:')return '';var hid=false;try{hid=sessionStorage.getItem('hc-hb')==='1';}catch(e){}if(hid)return '';
+ var ios=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1),and=/Android/i.test(navigator.userAgent);if(!ios&&!and)return '';
+ return '<div class="hbanner"><div class="row" style="align-items:flex-start;flex-wrap:nowrap"><span style="font-size:22px">⚠️</span><div class="sp"><b>'+t('أضف التطبيق إلى الشاشة الرئيسية حتى تُحفظ بياناتك','Add the app to your Home Screen so your data stays saved')+'</b><p class="small" style="margin:4px 0 0">'+t('أنت تفتحه الآن من المتصفح، وقد يحذف المتصفح البيانات. افتحه دائمًا من أيقونته في الشاشة الرئيسية.','You’re opening it in the browser right now, and the browser can delete the data. Always open it from its icon on the Home Screen.')+'</p></div><button class="ibtn" data-act="hb-x" aria-label="close">✕</button></div>'+
+  '<ol class="small">'+(ios?'<li>'+t('اضغط زر المشاركة <b>⬆️</b> في Safari','Tap the Share button <b>⬆️</b> in Safari')+'</li><li>'+t('اختر <b>«إضافة إلى الشاشة الرئيسية»</b>','Choose <b>“Add to Home Screen”</b>')+'</li><li>'+t('اضغط <b>«إضافة»</b>، ثم افتح التطبيق من أيقونته','Tap <b>“Add”</b>, then open the app from its icon')+'</li>':'<li>'+t('اضغط <b>⋮</b> أعلى Chrome','Tap <b>⋮</b> at the top of Chrome')+'</li><li>'+t('اختر <b>«إضافة إلى الشاشة الرئيسية»</b> أو <b>«تثبيت التطبيق»</b>','Choose <b>“Add to Home screen”</b> or <b>“Install app”</b>')+'</li><li>'+t('افتح التطبيق من أيقونته','Open the app from its icon')+'</li>')+'</ol>'+
+  '<p class="small" style="margin:6px 0 0">'+t('مهم: بيانات المتصفح والأيقونة منفصلة. إذا سجّلت حصصًا هنا، شغّل المزامنة من الإعدادات ← 💾 النسخ والمزامنة لنقلها.','Important: the browser and the icon keep separate data. If you recorded classes here, turn on sync in Settings → 💾 Backup & sync to move them over.')+'</p></div>';}
 function today(){return ymd(new Date());}
 function toD(s){var p=s.split('-').map(Number);return new Date(p[0],p[1]-1,p[2],12);}
 function addDays(s,n){var d=toD(s);d.setDate(d.getDate()+n);return ymd(d);}
@@ -186,6 +196,7 @@ function render(){DEF=defRec();
  if(inSet)h+='<nav class="tabs">'+subs.map(function(x){return '<button data-act="tab" data-v="'+x[0]+'" class="'+(UI.tab===x[0]?'on':'')+'">'+x[1]+'</button>';}).join('')+'</nav>';
  var TB=ro?[['board','🏆',t('الترتيب','Leaderboard'),UI.tab==='board'],['rules','📊',t('القواعد','Rules'),UI.tab==='rules']]:[['log','📝',t('تسجيل الحصة','Record class'),UI.tab==='log'],['board','🏆',t('الترتيب','Leaderboard'),UI.tab==='board'],[UI.sub,'⚙️',t('الإعدادات','Settings'),inSet]];
  var tabbar='<nav class="tabbar">'+TB.map(function(x){return '<button data-act="tab" data-v="'+x[0]+'" class="'+(x[3]?'on':'')+'"><span class="ti">'+x[1]+'</span><span>'+x[2]+'</span></button>';}).join('')+'</nav>';
+ h+=homeBanner();
  h+=({board:vBoard,log:vLog,past:vPast,tests:vTests,groups:vGroups,data:vData,rules:vRules})[UI.tab]();
  h+='</div></div>'+tabbar;
  if(dirty&&!ro)h+='<div class="savebar"><div><span class="muted small sp">'+t('لديك تغييرات غير محفوظة','You have unsaved changes')+'</span><button class="btn pri" data-act="save" '+(saving?'disabled':'')+'>'+(saving?t('جارٍ الحفظ…','Saving…'):t('حفظ التغييرات','Save changes'))+'</button></div></div>';
@@ -223,12 +234,29 @@ function vBoard(){
   if(open){
    if(r.days)h+='<div class="weeks"><span class="wk '+(r.full?'ok':'')+'">👥 '+t('حضور جميع الطلاب','Everyone present')+': '+N(r.full)+' / '+N(r.days)+' '+t('حصص','classes')+(r.full?' · <span class="num">+'+(r.full*5)+'</span>':'')+'</span></div>';
    h+='<div class="tblwrap"><table><thead><tr><th>'+t('الطالب','Student')+'</th><th class="n">'+t('الحصص','Classes')+'</th><th class="n">'+cn[0]+'</th><th class="n">'+cn[1]+'</th><th class="n">'+cn[2]+'</th><th class="n">'+cn[3]+'</th><th class="n">'+t('المجموع','Total')+'</th></tr></thead><tbody>'+
-   r.stu.filter(function(o){return !o.s.arc||o.days;}).map(function(o){return '<tr><td><bdi>'+esc(o.s.name)+'</bdi>'+(o.s.arc?' <span class="muted small">('+t('مؤرشف','archived')+')</span>':'')+'</td><td class="n">'+N(o.days)+'</td><td class="n">'+sgn(o.att)+'</td><td class="n">'+sgn(o.ba)+'</td><td class="n">'+sgn(o.rec)+'</td><td class="n">'+sgn(o.ach)+'</td><td class="n"><b>'+sgn(o.total)+'</b></td></tr>';}).join('')+'</tbody></table></div>';}
+   r.stu.filter(function(o){return !o.s.arc||o.days;}).map(function(o){return '<tr data-act="srep" data-v="'+o.s.id+'"><td><bdi>'+esc(o.s.name)+'</bdi>'+(o.s.arc?' <span class="muted small">('+t('مؤرشف','archived')+')</span>':'')+'</td><td class="n">'+N(o.days)+'</td><td class="n">'+sgn(o.att)+'</td><td class="n">'+sgn(o.ba)+'</td><td class="n">'+sgn(o.rec)+'</td><td class="n">'+sgn(o.ach)+'</td><td class="n"><b>'+sgn(o.total)+'</b></td></tr>';}).join('')+'</tbody></table></div><p class="muted small" style="margin:8px 2px 0">👆 '+t('اضغط على اسم أي طالب لرؤية تقريره المفصل','Tap any student for their detailed report')+'</p>';}
   h+='</div>';});
  var top=Object.keys(C.byS).map(function(k){return C.byS[k];}).filter(function(o){return o.days||o.ach;}).sort(function(a,b){return b.total-a.total;}).slice(0,10);
- if(top.length)h+='<div class="card"><h2>⭐ '+t('أبرز الطلاب هذا الشهر','Top students this month')+'</h2><div class="toplist">'+top.map(function(o,i){return '<div style="--gc:'+o.color+'"><b class="num" style="width:24px">'+(i+1)+'</b><span class="dot"></span><span class="sp"><bdi>'+esc(o.s.name)+'</bdi> <span class="muted small">· <bdi>'+esc(o.g.name)+'</bdi></span>'+(o.tests.length?' 🌟':'')+'</span><b>'+sgn(o.total)+'</b></div>';}).join('')+'</div></div>';
- return h;}
+ var top0=1;
+ if(top.length)h+='<div class="card"><h2>⭐ '+t('أبرز الطلاب هذا الشهر','Top students this month')+'</h2><div class="toplist">'+top.map(function(o,i){return '<div style="--gc:'+o.color+'" data-act="srep" data-v="'+o.s.id+'"><b class="num" style="width:24px">'+(i+1)+'</b><span class="dot"></span><span class="sp"><bdi>'+esc(o.s.name)+'</bdi> <span class="muted small">· <bdi>'+esc(o.g.name)+'</bdi></span>'+(o.tests.length?' 🌟':'')+'</span><b>'+sgn(o.total)+'</b></div>';}).join('')+'</div></div>';
+ return h+(UI.srep?stuReport(C):'');}
 
+function stuReport(C){var sid=UI.srep,o=C.byS[sid];if(!o){UI.srep=null;return '';}var mk=UI.month;
+ var ds=Object.keys(S.sessions).filter(function(d){return monthKey(d)===mk&&S.sessions[d][sid];}).sort();
+ var att={p:0,l:0,u:0,e:0},attP=0,sum={},cls=[],AK={p:1,l:1,u:1,e:1};
+ ds.forEach(function(d){var r=S.sessions[d][sid];if(att[r.a]!=null)att[r.a]++;var it=itemize(r,d),tot=0;
+  it.forEach(function(x){tot+=x[3];if(AK[x[0]]){attP+=x[3];return;}if(!sum[x[0]])sum[x[0]]=[x[1],x[2],0,0];sum[x[0]][2]++;sum[x[0]][3]+=x[3];});cls.push([d,tot,it]);});
+ o.tests.forEach(function(x){var v=testPts(x.score,x.date,x.min),lb=['اختبار التجاوز ('+x.score+'%)','Graduation test ('+x.score+'%)'];if(!sum.test)sum.test=[spIcon('test'),['اختبار التجاوز','Graduation test'],0,0];sum.test[2]++;sum.test[3]+=v;cls.push([x.date,v,[['test',spIcon('test'),lb,v]]]);});
+ cls.sort(function(a,b){return a[0]<b[0]?1:-1;});
+ var sl=Object.keys(sum).map(function(k){return sum[k];}).sort(function(a,b){return b[3]-a[3];});
+ var line=function(ic,lb,ct,v){return '<div class="it"><span class="ic">'+ic+'</span><span class="sp"><bdi>'+esc(lb)+'</bdi>'+(ct>1?' <span class="muted small">×'+ct+'</span>':'')+'</span><b class="'+(v<0?'neg':v>0?'pos':'')+'">'+sgn(v)+'</b></div>';};
+ var h='<div class="modal" data-act="srep-x"><div class="card sheet" data-stop="1"><div class="row" style="margin-bottom:4px"><h2 style="margin:0"><bdi>'+esc(o.s.name)+'</bdi></h2><span class="sp"></span><button class="ibtn" data-act="srep-x" aria-label="close">✕</button></div>'+
+  '<p class="muted small" style="margin:0 0 10px"><bdi>'+esc(o.g.name)+'</bdi> · '+esc(monthLabel(ds[0]||today()))+'</p>'+
+  '<div class="srsum"><div><b class="num">'+sgn(o.total)+'</b><span>'+t('المجموع','Total')+'</span></div><div><b class="num">'+N(ds.length)+'</b><span>'+t('حصص','Classes')+'</span></div><div><b class="num">'+N(o.tests.length)+'</b><span>'+t('اختبارات','Tests')+'</span></div></div>';
+ h+='<div class="edh">'+t('الحضور','Attendance')+'</div><div class="srchips"><span>⏱️ '+t('في الوقت','On time')+' <b>'+N(att.p)+'</b></span><span>⏳ '+t('متأخر','Late')+' <b>'+N(att.l)+'</b></span><span>🚫 '+t('غائب','Absent')+' <b>'+N(att.u)+'</b></span><span>📝 '+t('بعذر','Excused')+' <b>'+N(att.e)+'</b></span></div>'+line('🗓️',t('نقاط الحضور','Attendance points'),0,attP);
+ h+='<div class="edh">'+t('النقاط حسب البند','Points by rule')+'</div>'+(sl.length?sl.map(function(x){return line(x[0],t(x[1][0],x[1][1]),x[2],x[3]);}).join(''):'<p class="muted small">'+t('لا توجد نقاط بعد.','No points yet.')+'</p>');
+ h+='<div class="edh">'+t('حصة بحصة','Class by class')+'</div>'+(cls.length?cls.map(function(c){var k=c[0]+'|'+c[1],op=UI.srd===c[0];return '<div class="cls'+(op?' open':'')+'"><div class="cd" data-act="srd" data-v="'+c[0]+'"><span>'+esc(fmt(useH()?'HS':'GD').format(toD(c[0])))+'</span><span class="'+(c[1]<0?'neg':c[1]>0?'pos':'')+'">'+sgn(c[1])+' <span class="chev">'+(op?'▾':(LANG==='en'?'▸':'◂'))+'</span></span></div>'+(op?c[2].map(function(x){return line(x[1],t(x[2][0],x[2][1]),0,x[3]);}).join(''):'')+'</div>';}).join(''):'<p class="muted small">'+t('لا توجد حصص بعد.','No classes yet.')+'</p>');
+ return h+'</div></div>';}
 function lastWeek(){var td=today();var ds=Object.keys(S.sessions).filter(function(d){return d<=td;}).sort();return ds.length?weekKey(ds[ds.length-1]):weekKey(td);}
 function computeWeek(wk){
  var ds=Object.keys(S.sessions).filter(function(d){return weekKey(d)===wk;}).sort();
@@ -358,7 +386,7 @@ function vLog(){
  var h='<div class="card"><div class="row"><button class="btn sm" data-act="day" data-v="-1" title="'+t('اليوم السابق','Previous day')+'">'+(en?'←':'→')+'</button><input type="date" data-act="date" value="'+d+'"><button class="btn sm" data-act="day" data-v="1" title="'+t('اليوم التالي','Next day')+'">'+(en?'→':'←')+'</button><span class="muted small">'+esc(dateLong(d))+'</span><span class="sp"></span><select data-act="gf"><option value="all">'+t('كل المجموعات','All groups')+'</option>'+S.groups.map(function(g){return '<option value="'+g.id+'" '+(UI.gf===g.id?'selected':'')+'>'+esc(g.name)+'</option>';}).join('')+'</select><button class="btn sm" data-act="gall">'+(gs.every(function(g){return UI.og[g.id];})?t('طي المجموعات','Collapse groups'):t('فتح المجموعات','Expand groups'))+'</button></div>'+
  '<div class="search"><input type="search" id="q" autocomplete="off" enterkeyhint="search" placeholder="🔍 '+t('ابحث عن طالب…','Search for a student…')+'"><div id="qbox"></div></div>'+
  '<div class="radio" style="margin-top:12px"><button data-act="lm" data-v="stu" class="'+(UI.lm!=='rule'?'on':'')+'">👤 '+t('حسب الطالب','By student')+'</button><button data-act="lm" data-v="rule" class="'+(UI.lm==='rule'?'on':'')+'">📋 '+t('حسب البند','By rule')+'</button></div>'+
- (S.sessions[d]?'<p class="small muted" style="margin:8px 0 0">✓ '+t('هذه الحصة مسجّلة — يمكنك تعديلها.','This class is recorded — you can edit it.')+'</p>':'<p class="small muted" style="margin:8px 0 0">'+t('حصة جديدة. السلوك والمظهر يُحسبان تلقائيًا. حدّد الحضور ومن سمّع، ثم اضغط «حفظ الحصة».','New class. Behaviour and appearance are given automatically. Mark attendance and who recited, then tap “Save class”.')+'</p>')+'</div>';
+ (S.sessions[d]?'<p class="small muted" style="margin:8px 0 0">✓ '+t('هذه الحصة مسجّلة — يمكنك تعديلها.','This class is recorded — you can edit it.')+'</p>':'<p class="small muted" style="margin:8px 0 0">'+t('حصة جديدة. السلوك والمظهر يُحسبان تلقائيًا. حدّد الحضور ومن سمّع، وكل شيء يُحفظ تلقائيًا.','New class. Behaviour and appearance are given automatically. Mark attendance and who recited; everything saves automatically.')+'</p>')+'</div>';
  var lb2=lastBackup();if(!SY&&Object.keys(S.sessions).length>=3&&(!lb2||(new Date()-toD(lb2))/864e5>30))h+='<div class="banner row"><span class="sp">💾 '+t('لم تحفظ نسخة احتياطية منذ أكثر من شهر.','You haven’t saved a backup in over a month.')+'</span><button class="btn sm" data-act="backup">'+t('احفظ الآن','Back up now')+'</button></div>';
  var ATT=[['p',t('حاضر','Present')],['l',t('متأخر','Late')],['e',t('غائب بعذر','Excused')],['u',t('بدون عذر','Unexcused')]];
   var ATTN={'':t('لم يُحدَّد','Not marked'),p:t('في الوقت','On time'),l:t('متأخر','Late'),e:t('غائب بعذر','Excused'),u:t('غائب بدون عذر','Unexcused')};
@@ -375,7 +403,9 @@ function vLog(){
   var allOpen=act.length&&act.every(function(s){return UI.os[s.id];});
   h+='<div class="card grp" style="--gc:'+COLORS[ci%COLORS.length]+'"><div class="row ghead" data-act="gtog" data-v="'+g.id+'"><span class="chev">'+(gOpen?'▾':(LANG==='en'?'▸':'◂'))+'</span><h3><bdi>'+esc(g.name)+'</bdi></h3><span class="muted small">'+sgn(sum)+'</span>'+summ+'<span class="sp"></span>'+(gOpen&&act.length?'<button class="btn sm" data-act="sall" data-v="'+g.id+'">'+(allOpen?t('طي الطلاب','Collapse students'):t('فتح الطلاب','Expand students'))+'</button><button class="btn sm" data-act="allp" data-v="'+g.id+'">'+t('الكل حاضر في الوقت','All on time')+'</button>':'')+'</div>'+
   (!gOpen?'':act.length?'<div class="stus">'+cards+'</div>':'<p class="muted">'+t('لا يوجد طلاب في هذه المجموعة.','No students in this group.')+'</p>')+'</div>';});
- var svd=gs.some(function(g){return active(g).length;})&&gs.every(function(g){return active(g).every(function(s){return !!(recs[s.id]&&recs[s.id].a);});})&&UI.cdirty!==d;h+='<div class="row" style="margin-bottom:14px">'+(svd?'<button class="btn saved" disabled>✓ '+t('تم الحفظ','Saved')+'</button>':'<button class="btn pri" data-act="savesess">💾 '+t('حفظ الحصة','Save class')+'</button>')+(gs.some(function(g){return g.students.some(function(s){return recs[s.id];});})?'<button class="btn danger '+(UI.arm==='del-'+d?'arm':'')+'" data-act="delsess">'+(UI.arm==='del-'+d?t('اضغط مرة أخرى للتأكيد','Tap again to confirm'):'↺ '+(UI.gf==='all'?t('إعادة ضبط الحصة','Reset this class'):t('إعادة ضبط المجموعة','Reset this group')))+'</button>':'')+'</div>';
+ var svd=gs.some(function(g){return active(g).length;})&&gs.every(function(g){return active(g).every(function(s){return !!(recs[s.id]&&recs[s.id].a);});})&&UI.cdirty!==d;var unm=0;gs.forEach(function(g){active(g).forEach(function(s){if(!(recs[s.id]&&recs[s.id].a))unm++;});});
+ h+='<div class="autosv"><b>✓ '+t('يُحفظ كل شيء تلقائيًا','Everything saves automatically')+'</b><span class="muted small">'+(SY?t('على هذا الجهاز وفي السحابة ☁️','on this device and in the cloud ☁️'):t('على هذا الجهاز','on this device'))+(unm?' · '+t(unm+' طالب بدون حضور محدَّد',unm+' student(s) with no attendance marked'):'')+'</span></div>';
+ h+='<div class="row" style="margin-bottom:14px">'+(gs.some(function(g){return g.students.some(function(s){return recs[s.id];});})?'<button class="btn danger '+(UI.arm==='del-'+d?'arm':'')+'" data-act="delsess">'+(UI.arm==='del-'+d?t('اضغط مرة أخرى للتأكيد','Tap again to confirm'):'↺ '+(UI.gf==='all'?t('إعادة ضبط الحصة','Reset this class'):t('إعادة ضبط المجموعة','Reset this group')))+'</button>':'')+'</div>';
  h+='<p class="muted small">'+t('لعرض الحصص السابقة أو تعديلها افتح تبويب «الحصص السابقة».','To view or edit earlier classes, open the “Past classes” tab.')+'</p>';
  return h;}
 
@@ -608,6 +638,10 @@ app.addEventListener('click',function(ev){
  case 'ed-open':UI.ed=edInit(v);break;
  case 'ed-new':UI.ed=edInit('new',+v);break;
  case 'ed-close':UI.ed=null;break;
+ case 'srep':UI.srep=v;UI.srd=null;break;
+ case 'srep-x':UI.srep=null;break;
+ case 'srd':UI.srd=UI.srd===v?null:v;break;
+ case 'hb-x':try{sessionStorage.setItem('hc-hb','1');}catch(e){}break;
  case 'ed-neg':edKeep();UI.ed.d.neg=v==='1';break;
  case 'ed-mode':edKeep();UI.ed.d.mode=v;break;
  case 'ed-auto':edKeep();UI.ed.d.auto=v==='1';break;
@@ -690,5 +724,6 @@ app.addEventListener('change',function(ev){var el=ev.target;var a=el.dataset.act
 capReady=true;
 if('serviceWorker' in navigator&&location.protocol!=='file:'){window.addEventListener('load',function(){navigator.serviceWorker.register('sw.js').catch(function(){});});}
 window.addEventListener('online',function(){schedSync(200);});document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')schedSync(200);});setInterval(function(){if(document.visibilityState==='visible')schedSync(0);},60000);
+if(migrate())saveLocal();
 render();schedSync(400);
 })();
