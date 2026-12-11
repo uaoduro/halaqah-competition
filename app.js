@@ -167,15 +167,16 @@ function active(g){return g.students.filter(function(s){return !s.arc;});}
 function monthList(){var m={};function add(d){var k=monthKey(d);if(!m[k]||d>m[k])m[k]=d;}
  add(today());Object.keys(S.sessions).forEach(add);S.tests.forEach(function(x){add(x.date);});
  return Object.keys(m).sort().reverse().map(function(k){return{k:k,label:monthLabel(m[k])};});}
+function inMk(d,mk){return mk==='all'||monthKey(d)===mk;}
 function compute(mk){
  var byS={};var G=S.groups.map(function(g,i){var r={g:g,color:COLORS[i%COLORS.length],stu:[],att:0,ba:0,rec:0,ach:0,week:0,weeks:[],total:0,avg:0,n:active(g).length||g.students.length||1};
   g.students.forEach(function(s){var o={s:s,g:g,color:r.color,att:0,ba:0,rec:0,ach:0,total:0,days:0,tests:[]};byS[s.id]=o;r.stu.push(o);});return r;});
- Object.keys(S.sessions).forEach(function(d){if(monthKey(d)!==mk)return;var recs=S.sessions[d];
+ Object.keys(S.sessions).forEach(function(d){if(!inMk(d,mk))return;var recs=S.sessions[d];
   Object.keys(recs).forEach(function(sid){var o=byS[sid];if(!o)return;var p=recPts(recs[sid],d);o.att+=p.att;o.ba+=p.ba;o.rec+=p.rec;o.days++;});});
- S.tests.forEach(function(x){if(monthKey(x.date)!==mk)return;var o=byS[x.sid];if(o){o.ach+=testPts(x.score,x.date,x.min);o.tests.push(x);}});
+ S.tests.forEach(function(x){if(!inMk(x.date,mk))return;var o=byS[x.sid];if(o){o.ach+=testPts(x.score,x.date,x.min);o.tests.push(x);}});
  var td=today();
  G.forEach(function(r){
-   r.days=0;r.full=0;Object.keys(S.sessions).forEach(function(d){if(monthKey(d)!==mk)return;if(!r.g.students.some(function(s){return S.sessions[d][s.id];}))return;r.days++;var gb=gBonus(r.g,d);if(gb){r.full++;r.week+=gb;}});
+   r.days=0;r.full=0;Object.keys(S.sessions).forEach(function(d){if(!inMk(d,mk))return;if(!r.g.students.some(function(s){return S.sessions[d][s.id];}))return;r.days++;var gb=gBonus(r.g,d);if(gb){r.full++;r.week+=gb;}});
   r.stu.forEach(function(o){o.total=o.att+o.ba+o.rec+o.ach;r.att+=o.att;r.ba+=o.ba;r.rec+=o.rec;r.ach+=o.ach;});
   r.total=r.att+r.ba+r.rec+r.ach+r.week;r.n=r.stu.filter(function(o){return o.days||o.ach;}).length||active(r.g).length||1;r.avg=Math.round(r.total/r.n*10)/10;
   r.stu.sort(function(a,b){return b.total-a.total;});});
@@ -219,11 +220,11 @@ function boardLink(){if(ro)return '';var h='<div class="vlink"><span style="font
 function vBoard(){
  if(!S.groups.length)return '<div class="card empty"><h2>'+t('أهلًا بك 👋','Welcome 👋')+'</h2><p class="muted">'+t('ابدأ بإضافة مجموعات الحلقة وأسماء الطلاب، ثم سجّل كل حصة لتظهر النتائج هنا تلقائيًا.','Start by adding your class groups and student names, then record each class and the results will appear here automatically.')+'</p>'+(ro?'':'<button class="btn pri" data-act="tab" data-v="groups">'+t('إضافة المجموعات','Add groups')+'</button>')+'</div>';
  var months=monthList();if(!months.some(function(m){return m.k===UI.month;}))UI.month=months[0].k;
- var C=compute(UI.month);var avg=S.settings.rank==='avg';
+ var PK=UI.rep==='all'?'all':UI.month,C=compute(PK);var avg=S.settings.rank==='avg';
  var key=function(r){return avg?r.avg:r.total;};
  var R=C.groups.slice().sort(function(a,b){return key(b)-key(a);});
  var max=Math.max(1,Math.max.apply(null,R.map(key)));var cn=catNames();
- var h='<div class="row" style="margin-bottom:12px"><h2 style="margin:0">'+t('ترتيب المجموعات','Group rankings')+'</h2><span class="sp"></span>'+(UI.rep==='week'?'':monthSel(months))+'</div>'+repToggle()+'<div class="row" style="margin:-2px 0 12px"><button class="btn pri sp" data-act="shareimg">🖼️ '+(UI.rep==='week'?t('مشاركة صورة الأسبوع','Share week image'):t('مشاركة صورة النتائج','Share results image'))+'</button><button class="btn sp" data-act="sharetxt">💬 '+t('مشاركة كنص','Share as text')+'</button></div>'+boardLink();
+ var h='<div class="row" style="margin-bottom:12px"><h2 style="margin:0">'+t('ترتيب المجموعات','Group rankings')+'</h2><span class="sp"></span>'+(UI.rep==='week'||UI.rep==='all'?'':monthSel(months))+'</div>'+repToggle()+'<div class="row" style="margin:-2px 0 12px"><button class="btn pri sp" data-act="shareimg">🖼️ '+(UI.rep==='week'?t('مشاركة صورة الأسبوع','Share week image'):t('مشاركة صورة النتائج','Share results image'))+'</button><button class="btn sp" data-act="sharetxt">💬 '+t('مشاركة كنص','Share as text')+'</button></div>'+boardLink();
  if(UI.rep==='week')return h+vWeek();
  if(avg)h+='<p class="muted small" style="margin-top:-4px">'+t('الترتيب حسب متوسط نقاط الطالب في كل مجموعة.','Ranked by average points per student in each group.')+'</p>';
  var prev=null,rk=0;
@@ -238,11 +239,11 @@ function vBoard(){
   h+='</div>';});
  var top=Object.keys(C.byS).map(function(k){return C.byS[k];}).filter(function(o){return o.days||o.ach;}).sort(function(a,b){return b.total-a.total;}).slice(0,10);
  var top0=1;
- if(top.length)h+='<div class="card"><h2>⭐ '+t('أبرز الطلاب هذا الشهر','Top students this month')+'</h2><div class="toplist">'+top.map(function(o,i){return '<div style="--gc:'+o.color+'" data-act="srep" data-v="'+o.s.id+'"><b class="num" style="width:24px">'+(i+1)+'</b><span class="dot"></span><span class="sp"><bdi>'+esc(o.s.name)+'</bdi> <span class="muted small">· <bdi>'+esc(o.g.name)+'</bdi></span>'+(o.tests.length?' 🌟':'')+'</span><b>'+sgn(o.total)+'</b></div>';}).join('')+'</div></div>';
+ if(top.length)h+='<div class="card"><h2>⭐ '+(UI.rep==='all'?t('أبرز الطلاب في كل الشهور','Top students across all months'):t('أبرز الطلاب هذا الشهر','Top students this month'))+'</h2><div class="toplist">'+top.map(function(o,i){return '<div style="--gc:'+o.color+'" data-act="srep" data-v="'+o.s.id+'"><b class="num" style="width:24px">'+(i+1)+'</b><span class="dot"></span><span class="sp"><bdi>'+esc(o.s.name)+'</bdi> <span class="muted small">· <bdi>'+esc(o.g.name)+'</bdi></span>'+(o.tests.length?' 🌟':'')+'</span><b>'+sgn(o.total)+'</b></div>';}).join('')+'</div></div>';
  return h+(UI.srep?stuReport(C):'');}
 
-function stuReport(C){var sid=UI.srep,o=C.byS[sid];if(!o){UI.srep=null;return '';}var mk=UI.month;
- var ds=Object.keys(S.sessions).filter(function(d){return monthKey(d)===mk&&S.sessions[d][sid];}).sort();
+function stuReport(C){var sid=UI.srep,o=C.byS[sid];if(!o){UI.srep=null;return '';}var mk=UI.rep==='all'?'all':UI.month;
+ var ds=Object.keys(S.sessions).filter(function(d){return inMk(d,mk)&&S.sessions[d][sid];}).sort();
  var att={p:0,l:0,u:0,e:0},attP=0,sum={},cls=[],AK={p:1,l:1,u:1,e:1};
  ds.forEach(function(d){var r=S.sessions[d][sid];if(att[r.a]!=null)att[r.a]++;var it=itemize(r,d),tot=0;
   it.forEach(function(x){tot+=x[3];if(AK[x[0]]){attP+=x[3];return;}if(!sum[x[0]])sum[x[0]]=[x[1],x[2],0,0];sum[x[0]][2]++;sum[x[0]][3]+=x[3];});cls.push([d,tot,it]);});
@@ -251,7 +252,7 @@ function stuReport(C){var sid=UI.srep,o=C.byS[sid];if(!o){UI.srep=null;return ''
  var sl=Object.keys(sum).map(function(k){return sum[k];}).sort(function(a,b){return b[3]-a[3];});
  var line=function(ic,lb,ct,v){return '<div class="it"><span class="ic">'+ic+'</span><span class="sp"><bdi>'+esc(lb)+'</bdi>'+(ct>1?' <span class="muted small">×'+ct+'</span>':'')+'</span><b class="'+(v<0?'neg':v>0?'pos':'')+'">'+sgn(v)+'</b></div>';};
  var h='<div class="modal" data-act="srep-x"><div class="card sheet" data-stop="1"><div class="row" style="margin-bottom:4px"><h2 style="margin:0"><bdi>'+esc(o.s.name)+'</bdi></h2><span class="sp"></span><button class="ibtn" data-act="srep-x" aria-label="close">✕</button></div>'+
-  '<p class="muted small" style="margin:0 0 10px"><bdi>'+esc(o.g.name)+'</bdi> · '+esc(monthLabel(ds[0]||today()))+'</p>'+
+  '<p class="muted small" style="margin:0 0 10px"><bdi>'+esc(o.g.name)+'</bdi> · '+esc(mk==='all'?t('كل الشهور','All months'):monthLabel(ds[0]||today()))+'</p>'+
   '<div class="srsum"><div><b class="num">'+sgn(o.total)+'</b><span>'+t('المجموع','Total')+'</span></div><div><b class="num">'+N(ds.length)+'</b><span>'+t('حصص','Classes')+'</span></div><div><b class="num">'+N(o.tests.length)+'</b><span>'+t('اختبارات','Tests')+'</span></div></div>';
  h+='<div class="edh">'+t('الحضور','Attendance')+'</div><div class="srchips"><span>⏱️ '+t('في الوقت','On time')+' <b>'+N(att.p)+'</b></span><span>⏳ '+t('متأخر','Late')+' <b>'+N(att.l)+'</b></span><span>🚫 '+t('غائب','Absent')+' <b>'+N(att.u)+'</b></span><span>📝 '+t('بعذر','Excused')+' <b>'+N(att.e)+'</b></span></div>'+line('🗓️',t('نقاط الحضور','Attendance points'),0,attP);
  h+='<div class="edh">'+t('النقاط حسب البند','Points by rule')+'</div>'+(sl.length?sl.map(function(x){return line(x[0],t(x[1][0],x[1][1]),x[2],x[3]);}).join(''):'<p class="muted small">'+t('لا توجد نقاط بعد.','No points yet.')+'</p>');
@@ -280,12 +281,13 @@ function bd(g,inP){var o={beh:0,rec:0,oth:0,add:0,ded:0};
  o.tot=o.beh+o.rec+o.oth+o.add-o.ded;return o;}
 function reportModel(){var avg=S.settings.rank==='avg',M,sub,isW=UI.rep==='week';
  var inP;if(isW){var wk0=lastWeek();M=computeWeek(wk0);sub=t('نتائج الأسبوع: ','This week: ')+M.label;inP=function(d){return weekKey(d)===wk0;};}
+ else if(UI.rep==='all'){M=compute('all');sub=t('المجموع الكلي لكل الشهور','Total · all months');inP=function(){return true;};}
  else{var months=monthList();var m=months.filter(function(x){return x.k===UI.month;})[0]||months[0];M=compute(m.k);sub=t('نتائج ','Results · ')+m.label;inP=function(d){return monthKey(d)===m.k;};}
  var key=function(r){return avg?r.avg:r.total;};
  var rows=M.groups.slice().sort(function(a,b){return key(b)-key(a);}).map(function(r){return {name:r.g.name,color:r.color,v:key(r),bonus:isW?r.week:0,bd:bd(r.g,inP),total:r.total};});
  var top=Object.keys(M.byS).map(function(k){return M.byS[k];}).filter(function(o){return o.days||o.ach;}).sort(function(a,b){return b.total-a.total;}).slice(0,3).map(function(o){return {n:o.s.name,g:o.g.name,v:o.total};});
  return {sub:sub,rows:rows,top:top,avg:avg,week:isW,classes:M.classes};}
-function repToggle(){return '<div class="radio" style="margin-bottom:12px"><button data-act="rep" data-v="month" class="'+(UI.rep!=='week'?'on':'')+'">'+t('الشهر','Month')+'</button><button data-act="rep" data-v="week" class="'+(UI.rep==='week'?'on':'')+'">'+t('هذا الأسبوع','This week')+'</button></div>';}
+function repToggle(){return '<div class="radio" style="margin-bottom:12px"><button data-act="rep" data-v="month" class="'+(UI.rep!=='week'&&UI.rep!=='all'?'on':'')+'">'+t('الشهر','Month')+'</button><button data-act="rep" data-v="week" class="'+(UI.rep==='week'?'on':'')+'">'+t('هذا الأسبوع','This week')+'</button><button data-act="rep" data-v="all" class="'+(UI.rep==='all'?'on':'')+'">'+t('المجموع الكلي','Total')+'</button></div>';}
 function vWeek(){var M=reportModel();var medal=function(i){return i===0?'🥇':i===1?'🥈':i===2?'🥉':String(i+1);};
  var h='<div class="card"><h3 style="margin-bottom:4px">'+esc(M.sub)+'</h3><p class="muted small" style="margin:0 0 6px">'+N(M.classes)+' '+t('حصص','classes')+(M.avg?' · '+t('متوسط الطالب','avg per student'):'')+'</p>'+
  M.rows.map(function(r,i){return '<div class="prow" style="--gc:'+r.color+'"><b style="width:28px;text-align:center">'+medal(i)+'</b><span class="dot"></span><bdi class="sp">'+esc(r.name)+'</bdi>'+(r.bonus?'<span class="pill p">👥 <span class="num">+'+r.bonus+'</span></span>':'')+'<b>'+sgn(r.v)+'</b></div>';}).join('')+
