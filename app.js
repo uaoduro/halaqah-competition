@@ -55,10 +55,10 @@ function itemize(r,d){var P=PV(d),out=[],A=function(k){return adjOn(k,r)?(+((r.a
  return out;}
 function hideDed(items){var neg=0,o=[];items.forEach(function(it){if(it[3]<0)neg+=it[3];else o.push(it);});if(neg)o.push(['ded','➖',['خصومات','Deductions'],neg]);return o;}
 function viewPayload(){var showD=!!S.settings.showDed,avg=S.settings.rank==='avg',dates=Object.keys(S.sessions).concat(S.tests.map(function(x){return x.date;}));
- var months=monthList().slice(0,6).map(function(m){var dd=dates.filter(function(d){return monthKey(d)===m.k;}).sort()[0]||today();
+ var ml=monthList().slice(0,6);if(ml.length>1)ml=[ml[0],{k:'all'}].concat(ml.slice(1));var months=ml.map(function(m){var dd=dates.filter(function(d){return inMk(d,m.k);}).sort()[0]||today();
   var M=compute(m.k);var gs=M.groups.slice().sort(function(a,b){return (avg?b.avg-a.avg:b.total-a.total);}).map(function(r){
    var st=r.stu.filter(function(o){return o.days||o.ach||!o.s.arc;}).sort(function(a,b){return b.total-a.total;}).map(function(o){var sum={},cls=[];
-    Object.keys(S.sessions).filter(function(d){return monthKey(d)===m.k&&S.sessions[d][o.s.id];}).sort().forEach(function(d){var it=itemize(S.sessions[d][o.s.id],d),tot=it.reduce(function(a,b){return a+b[3];},0);
+    Object.keys(S.sessions).filter(function(d){return inMk(d,m.k)&&S.sessions[d][o.s.id];}).sort().forEach(function(d){var it=itemize(S.sessions[d][o.s.id],d),tot=it.reduce(function(a,b){return a+b[3];},0);
      it.forEach(function(x){var k=x[0];if(!sum[k])sum[k]=[x[1],x[2],0,0];sum[k][2]++;sum[k][3]+=x[3];});if(!showD)it=hideDed(it);cls.push([d,tot,it.map(function(x){return [x[1],x[2],x[3]];})]);});
     o.tests.forEach(function(x){var v=testPts(x.score,x.date,x.min);var k='test';if(!sum[k])sum[k]=['🌟',['اختبار التجاوز','Graduation test'],0,0];sum[k][2]++;sum[k][3]+=v;cls.push([x.date,v,[['🌟',['اختبار التجاوز ('+x.score+'%)','Graduation test ('+x.score+'%)'],v]]]);});
     cls.sort(function(a,b){return a[0]<b[0]?1:-1;});
@@ -67,7 +67,7 @@ function viewPayload(){var showD=!!S.settings.showDed,avg=S.settings.rank==='avg
     sl.sort(function(a,b){return b[3]-a[3];});
     return {n:o.s.name,t:o.total,s:sl,c:cls};});
    return {n:r.g.name,c:r.color,t:r.total,a:r.avg,b:r.week,d:r.days,s:st};});
-  return {k:m.k,l:both(function(){return monthLabel(dd);}),g:gs};});
+  return {k:m.k,l:m.k==='all'?['المجموع الكلي','Total']:both(function(){return monthLabel(dd);}),g:gs};});
  return {v:1,ti:both(title),at:Date.now(),avg:avg,showD:showD,cal:S.settings.cal,m:months};}
 function pushView(){if(!SY||!S.settings.view)return;try{rpc('hc_view_put',{p_code:SY.code,p_data:viewPayload()}).catch(function(){});}catch(e){}}
 function viewURL(c){return location.origin+location.pathname.replace(/[^\/]*$/,'')+'view.html#'+c;}
